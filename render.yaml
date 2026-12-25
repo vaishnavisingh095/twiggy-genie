@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: twiggy-sqlite
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TWIGGY_DB_PATH
+        value: /data/twiggy.db
+      - key: TWIGGY_JWT_SECRET
+        generateValue: true
