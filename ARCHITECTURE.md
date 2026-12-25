@@ -51,8 +51,8 @@ All safety invariants are enforced in `src/server/guardrails.ts` and `src/server
 ## Architectural Trade-offs
 
 1. **SQLite (`node:sqlite`) vs. External Postgres:**
-   - *Choice:* Built-in `node:sqlite` (`DatabaseSync`) with WAL mode and a persistent `/data` disk in `render.yaml`.
-   - *Trade-off:* Zero external DB setup and instant local/test isolation, at the cost of single-node write concurrency (more than sufficient for a single-instance deployment, while Postgres would be needed for horizontal multi-instance scaling).
+   - *Choice:* Built-in `node:sqlite` (`DatabaseSync`) with WAL mode, auto-seeded from `data/restaurants.json` and `data/dishes.json` on startup.
+   - *Trade-off (Render Free Tier):* Zero external DB setup and instant local/test isolation. On Render's free tier (`TWIGGY_DB_PATH=/tmp/twiggy.db`, no persistent disk), the service sleeps after inactivity and **users, carts, and orders are lost on restart or redeploy** (only the 120 restaurants and 3,000 dishes re-seed automatically). Moving `TWIGGY_DB_PATH` to a mounted disk or switching to Postgres is required for durable user/order persistence across deploys.
 2. **Unified Express Server (`/mcp` + `/api/*` + Static SPA) vs. Separate Microservices:**
    - *Choice:* Single Node/Express process serving REST, SSE, Streamable HTTP `/mcp`, and the built Vite React app.
    - *Trade-off:* Simple deployment on one port with no CORS or proxy hops, at the cost of coupling frontend and backend deploys.

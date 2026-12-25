@@ -20,6 +20,10 @@ Server starts on `http://localhost:3001`:
 - Remote MCP endpoint: `http://localhost:3001/mcp`
 - Eval token endpoint: `POST http://localhost:3001/api/eval/token`
 
+### Render Free Tier Deployment Notes
+- Configured in `render.yaml` with `plan: free` and `TWIGGY_DB_PATH=/tmp/twiggy.db` (no paid persistent disk).
+- **Sleep & Ephemeral Storage:** Render's free web service sleeps after inactivity (cold-start latency on wake), and **users, carts, and orders are lost on restart or redeploy**. On every fresh start, the server automatically re-seeds all `120` restaurants and `3,000` dishes from `data/*.json`.
+
 ### Optional LLM Provider Configuration
 Set any one of these environment variables (see `.env.example`) to run Genie with a hosted LLM (otherwise Genie uses its built-in deterministic MCP fallback):
 - `OPENAI_API_KEY` (default model: `gpt-4o-mini`)

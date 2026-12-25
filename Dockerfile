@@ -8,10 +8,10 @@ RUN npm ci --include=dev
 COPY . .
 RUN npm run build
 
-# Persist SQLite on /data volume in production
+# Ephemeral SQLite path (use a mounted volume in paid environments for persistence)
 ENV NODE_ENV=production
 ENV PORT=3001
-ENV TWIGGY_DB_PATH=/data/twiggy.db
+ENV TWIGGY_DB_PATH=/tmp/twiggy.db
 
 EXPOSE 3001
 
