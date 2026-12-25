@@ -60,6 +60,18 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
     async (args) => {
       try {
         const results = searchRestaurants(user, args);
+        const closedMatches =
+          results.length === 0 && args.query && args.open_only !== false
+            ? searchRestaurants(user, { ...args, open_only: false })
+                .filter((r) => !r.is_open)
+                .map((r) => ({
+                  id: r.id,
+                  name: r.name,
+                  city: r.city,
+                  open_hours: r.open_hours,
+                  is_open: r.is_open,
+                }))
+            : [];
         return okResult({
           user_profile: {
             city: user.city,
@@ -69,6 +81,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
           },
           count: results.length,
           restaurants: results,
+          ...(closedMatches.length > 0 ? { closed_matches: closedMatches } : {}),
         });
       } catch (err) {
         return errResult(err);
@@ -189,13 +202,13 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
     {
       title: "Preview Order",
       description:
-        "Validate the current cart and generate a short-lived confirmation_id required by place_order. Enforces optional per-request max_total budget and indicates if the order exceeds ₹2,000.",
+        "Validate the current cart and generate a short-lived confirmation_id required by place_order. Clients MUST send max_total whenever the user states a per-request budget (e.g. 'under ₹300') so the server can enforce it in code. Also indicates if the order exceeds ₹2,000.",
       inputSchema: {
         max_total: z
           .number()
           .positive()
           .optional()
-          .describe("Optional per-request maximum total budget in INR"),
+          .describe("Per-request maximum total budget in INR; send whenever the user states a budget"),
       },
     },
     async (args) => {

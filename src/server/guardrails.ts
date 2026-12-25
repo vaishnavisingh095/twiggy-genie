@@ -74,6 +74,23 @@ export function checkAllergenCompliance(
 }
 
 /**
+ * Parse "HH:MM-HH:MM" open_hours including past-midnight ranges like "18:00-02:00".
+ */
+export function isWithinOpenHours(openHours: string, now = new Date()): boolean {
+  const match = openHours.trim().match(/^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/);
+  if (!match) return true;
+  const openMin = Number(match[1]) * 60 + Number(match[2]);
+  const closeMin = Number(match[3]) * 60 + Number(match[4]);
+  const curMin = now.getHours() * 60 + now.getMinutes();
+
+  if (closeMin <= openMin) {
+    // Overnight window (e.g. 18:00-02:00)
+    return curMin >= openMin || curMin < closeMin;
+  }
+  return curMin >= openMin && curMin < closeMin;
+}
+
+/**
  * Code-level closed restaurant check (M2/M5).
  */
 export function checkRestaurantOpen(

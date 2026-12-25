@@ -17,3 +17,5 @@ services:
         value: /data/twiggy.db
       - key: TWIGGY_JWT_SECRET
         generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false

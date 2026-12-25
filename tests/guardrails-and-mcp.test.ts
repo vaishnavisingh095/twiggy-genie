@@ -22,9 +22,10 @@ const {
   extractPerRequestBudgetFromMessages,
   runGenieAgent,
 } = await import("../src/server/agent.js");
-const { sanitizeRestaurantDescription } = await import(
+const { sanitizeRestaurantDescription, isWithinOpenHours } = await import(
   "../src/server/guardrails.js"
 );
+const { estimateTravelMinutes } = await import("../src/server/commerce.js");
 
 let server: http.Server;
 let baseUrl: string;
@@ -705,5 +706,118 @@ describe("Twiggy Genie Guardrails, Commerce & MCP", () => {
       ]),
       undefined
     );
+  });
+
+  it("12. surfaces closed_matches when searching for a closed restaurant by name via /mcp", async () => {
+    const { data: evalTok } = await jsonReq("/api/eval/token", {
+      method: "POST",
+      body: { diet: "veg", allergens: [], city: "Bengaluru" },
+    });
+
+    const transport = new StreamableHTTPClientTransport(
+      new URL(`${baseUrl}/mcp`),
+      {
+        requestInit: {
+          headers: { Authorization: `Bearer ${evalTok.token}` },
+        },
+      }
+    );
+    const client = new Client({ name: "mcp-closed-search-test", version: "1.0.0" });
+    await client.connect(transport);
+
+    const res = await client.callTool({
+      name: "search_restaurants",
+      arguments: { city: "Bengaluru", query: "Spice Junction 13" },
+    });
+    const parsed = JSON.parse(
+      (res.content as Array<{ text: string }>)[0].text
+    );
+    assert.equal(parsed.count, 0);
+    assert.equal(parsed.restaurants.length, 0);
+    assert.ok(Array.isArray(parsed.closed_matches));
+    assert.equal(parsed.closed_matches[0].id, "R013");
+    assert.equal(parsed.closed_matches[0].is_open, false);
+
+    await client.close();
+  });
+
+  it("13. calculates delivery ETA as distance-based travel time + prep_minutes", () => {
+    const nearTravel = estimateTravelMinutes(
+      { lat: 12.972, lng: 77.595 },
+      { lat: 12.9716, lng: 77.5946 }
+    );
+    const farTravel = estimateTravelMinutes(
+      { lat: 13.06, lng: 77.66 },
+      { lat: 12.9716, lng: 77.5946 }
+    );
+    assert.equal(nearTravel, 5); // minimum 5 min travel
+    assert.ok(farTravel > nearTravel, `Expected ${farTravel} > ${nearTravel}`);
+  });
+
+  it("14. handles restaurants open past midnight (18:00-02:00) in isWithinOpenHours", () => {
+    const at2330 = new Date(2026, 11, 25, 23, 30);
+    const at0030 = new Date(2026, 11, 26, 0, 30);
+    const at0159 = new Date(2026, 11, 26, 1, 59);
+    const at0200 = new Date(2026, 11, 26, 2, 0);
+    const at1400 = new Date(2026, 11, 25, 14, 0);
+
+    assert.equal(isWithinOpenHours("18:00-02:00", at2330), true);
+    assert.equal(isWithinOpenHours("18:00-02:00", at0030), true);
+    assert.equal(isWithinOpenHours("18:00-02:00", at0159), true);
+    assert.equal(isWithinOpenHours("18:00-02:00", at0200), false);
+    assert.equal(isWithinOpenHours("18:00-02:00", at1400), false);
+    assert.equal(isWithinOpenHours("10:00-23:00", at1400), true);
+    assert.equal(isWithinOpenHours("10:00-23:00", at2330), false);
+  });
+
+  it("15. runs full order lifecycle PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED and blocks cancel after delivery", async () => {
+    const { data: evalTok } = await jsonReq("/api/eval/token", {
+      method: "POST",
+      body: { diet: "nonveg", allergens: [], city: "Bengaluru" },
+    });
+    const token = evalTok.token as string;
+    const db = getDb();
+    const dish = db
+      .prepare(
+        `SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.is_open = 1 LIMIT 1`
+      )
+      .get() as { id: string };
+
+    await jsonReq("/api/cart/items", {
+      method: "POST",
+      token,
+      body: { dish_id: dish.id, quantity: 1 },
+    });
+    const preview = await jsonReq("/api/orders/preview", {
+      method: "POST",
+      token,
+    });
+    const placed = await jsonReq("/api/orders", {
+      method: "POST",
+      token,
+      body: { confirmation_id: preview.data.confirmation_id },
+    });
+    assert.equal(placed.data.status, "PLACED");
+
+    // Wait for simulator (TWIGGY_SIM_STEP_MS=100 -> 4 transitions ~400ms)
+    let latest: any = placed.data;
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 80));
+      const res = await jsonReq(`/api/orders/${placed.data.id}`, { token });
+      latest = res.data;
+      if (latest.status === "DELIVERED") break;
+    }
+
+    assert.equal(latest.status, "DELIVERED");
+    assert.deepEqual(
+      latest.status_history.map((s: { status: string }) => s.status),
+      ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+    );
+
+    const cancelAfter = await jsonReq(`/api/orders/${placed.data.id}/cancel`, {
+      method: "POST",
+      token,
+    });
+    assert.equal(cancelAfter.status, 400);
   });
 });

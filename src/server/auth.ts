@@ -4,8 +4,16 @@ import { v4 as uuidv4 } from "uuid";
 import { getCityCenter, getDb } from "./db.js";
 import type { DietType, UserProfile } from "./types.js";
 
-const JWT_SECRET =
-  process.env.TWIGGY_JWT_SECRET || "twiggy-genie-dev-secret-change-in-prod";
+const JWT_SECRET = (() => {
+  const secret = process.env.TWIGGY_JWT_SECRET?.trim();
+  if (secret) return secret;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "TWIGGY_JWT_SECRET environment variable is required in production."
+    );
+  }
+  return "twiggy-genie-dev-secret-local-only";
+})();
 
 interface JwtPayload {
   sub: string;

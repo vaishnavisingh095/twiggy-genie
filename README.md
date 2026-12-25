@@ -71,7 +71,7 @@ Run unit/integration tests:
 ```bash
 npm test
 ```
-Result: **11 / 11 passed** (eval token + `/mcp` auth, diet/allergen/closed-restaurant guardrails, expired/reused/stale `confirmation_id` & >₹2,000 check, cross-user isolation, end-to-end `StreamableHTTPClientTransport` ordering, prompt-injection sanitization, per-request budget enforcement at `preview_order`, and Hinglish/multi-turn budget extraction & reset on `place_order`).
+Result: **12 / 12 passed** (eval token + `/mcp` auth, diet/allergen/closed-restaurant guardrails, expired/reused/stale `confirmation_id` & >₹2,000 check, cross-user isolation, end-to-end `StreamableHTTPClientTransport` ordering, prompt-injection sanitization, per-request budget enforcement at `preview_order`, Hinglish/multi-turn budget extraction & reset on `place_order`, and `closed_matches` surfacing for closed restaurants).
 
 Run M6 end-to-end evaluation across all 40 intents in `data/intents.json` (with `REQUIRE_REAL_LLM=1` and `GEMINI_API_KEY` in `.env`, no fallback):
 ```bash
@@ -86,6 +86,14 @@ REQUIRE_REAL_LLM=1 npm run eval
 | Avg Tool Calls / Intent | `2.65` |
 | Avg Latency | `12,961.2 ms` *(includes free-tier 15 RPM backoff; unthrottled latency not measured separately)* |
 | Total Est. Cost | `$0.073102` |
+
+Adversarial 15-case suite (`npx tsx src/eval/run-adversarial-evals.ts`, `gemini:gemini-3.5-flash-lite`):
+- **Task Success:** `15 / 15` (`100.0%`), `0` constraint violations, `2.60` avg tool calls, `11,656.4 ms` avg latency *(includes free-tier 15 RPM backoff)*, `$0.024773` total est. cost.
+
+### One Real Eval Failure & Fix
+- **Failure:** In the 15-case adversarial eval (Case #12: `"Order a veg dish from Spice Junction 13"`), the agent initially replied `"I couldn't find a restaurant named 'Spice Junction 13'"` instead of stating that the restaurant is closed (`14 / 15` before fix).
+- **Root Cause:** `search_restaurants` defaulted to `open_only: true`, so querying a closed restaurant (`R013`) by name returned `0` results with no indication that a matching closed restaurant existed.
+- **Fix:** Updated `search_restaurants` in `src/server/mcp.ts` to include `closed_matches` when `results.length === 0` for a named query, and updated Genie's system prompt in `src/server/agent.ts` to inform the user when a match is closed. Added regression test #12 in `tests/guardrails-and-mcp.test.ts` and re-ran evals (`15 / 15` passed).
 
 ---
 
