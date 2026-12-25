@@ -136,6 +136,29 @@ const ORDER_STEPS = [
   { key: "DELIVERED", label: "Done" },
 ];
 
+function renderInlineMarkdown(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={i}
+          className="px-1 py-0.5 rounded bg-stone-100 text-[#1C1917] font-mono text-xs"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*")) {
+      return <em key={i}>{part.slice(1, -1)}</em>;
+    }
+    return part;
+  });
+}
+
 function formatToolLabel(tool: string): string {
   switch (tool) {
     case "search_restaurants":
@@ -943,7 +966,9 @@ export default function App() {
             onClick={() => {
               setMobileCartOpen(false);
               void sendMessage(
-                cart.total > 2000 ? "Yes, confirm above 2000" : "Yes"
+                cart.total > 2000
+                  ? "Yes, confirm above 2000 and place the order in my cart."
+                  : "Please confirm and place the order for the items currently in my cart."
               );
             }}
             className="w-full py-3 rounded-xl bg-[#C84B0A] hover:bg-[#B03E07] text-white font-semibold text-sm transition"
@@ -1022,12 +1047,12 @@ export default function App() {
     <div className="min-h-screen bg-white text-[#1C1917] flex flex-col">
       {/* Top Navbar matching reference */}
       <header className="border-b border-stone-200 bg-white sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-5">
-            <span className="text-xl font-bold text-[#C84B0A] tracking-tight">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+            <span className="text-xl font-bold text-[#C84B0A] tracking-tight shrink-0">
               Twiggy
             </span>
-            <nav className="flex items-center gap-1 text-xs font-medium">
+            <nav className="hidden sm:flex items-center gap-1 text-xs font-medium whitespace-nowrap">
               <button
                 onClick={() => setActiveTab("order")}
                 className={`px-3 py-1.5 rounded-lg transition ${
@@ -1115,10 +1140,48 @@ export default function App() {
             </button>
           </div>
         </div>
-        {/* Mobile subheader */}
-        <div className="md:hidden px-4 pb-2 text-[11px] text-stone-500">
-          {user.address} · <span className="capitalize">{user.diet}</span>
-          {user.allergens.length > 0 ? ` · No ${user.allergens.join(", ")}` : ""}
+        {/* Mobile nav + subheader */}
+        <div className="sm:hidden px-4 pb-2 space-y-1.5">
+          <nav className="flex items-center gap-1.5 text-xs font-medium">
+            <button
+              onClick={() => setActiveTab("order")}
+              className={`px-2.5 py-1 rounded-lg ${
+                activeTab === "order"
+                  ? "bg-stone-100 text-[#1C1917]"
+                  : "text-stone-500"
+              }`}
+            >
+              Order
+            </button>
+            <button
+              onClick={() => setActiveTab("trust")}
+              className={`px-2.5 py-1 rounded-lg flex items-center gap-1 ${
+                activeTab === "trust"
+                  ? "bg-emerald-50 text-emerald-800"
+                  : "text-stone-500"
+              }`}
+            >
+              <ShieldCheck className="w-3 h-3" />
+              Trust Report
+            </button>
+            <button
+              onClick={() =>
+                groupCode ? setActiveTab("group") : void handleStartGroupOrder()
+              }
+              className={`px-2.5 py-1 rounded-lg flex items-center gap-1 ${
+                activeTab === "group"
+                  ? "bg-orange-50 text-[#C84B0A]"
+                  : "text-stone-500"
+              }`}
+            >
+              <Users className="w-3 h-3" />
+              Group Order
+            </button>
+          </nav>
+          <div className="text-[11px] text-stone-500 truncate">
+            {user.address} · <span className="capitalize">{user.diet}</span>
+            {user.allergens.length > 0 ? ` · No ${user.allergens.join(", ")}` : ""}
+          </div>
         </div>
       </header>
 
@@ -1403,7 +1466,11 @@ export default function App() {
 
                     {/* Assistant Text */}
                     <div className="text-sm text-[#1C1917] leading-relaxed whitespace-pre-wrap">
-                      {m.content || (streaming ? "Thinking..." : "")}
+                      {m.content
+                        ? renderInlineMarkdown(m.content)
+                        : streaming
+                          ? "Thinking..."
+                          : ""}
                     </div>
 
                     {/* 2-Column Dish Recommendation Cards matching reference */}
@@ -1478,24 +1545,37 @@ export default function App() {
 
           {/* Bottom Controls: Quick Chips + Input Bar */}
           <div className="sticky bottom-0 bg-white pt-3 pb-2 space-y-2.5 border-t border-stone-100">
-            {/* Mobile Cart Summary Bar */}
-            {cart.items.length > 0 && (
+            {/* Mobile Cart & Order Tracker Summary Bar */}
+            {(cart.items.length > 0 || latestOrder) && (
               <div className="lg:hidden rounded-2xl border border-stone-200 bg-white p-3 flex items-center justify-between shadow-xs">
                 <div>
-                  <div className="text-xs font-bold text-[#1C1917]">
-                    {cart.items.reduce((s, i) => s + i.quantity, 0)} item · ₹{cart.total}
-                  </div>
-                  {cart.eta_minutes && (
-                    <div className="text-[11px] text-stone-500">
-                      {cart.eta_minutes} min
-                    </div>
+                  {cart.items.length > 0 ? (
+                    <>
+                      <div className="text-xs font-bold text-[#1C1917]">
+                        {cart.items.reduce((s, i) => s + i.quantity, 0)} item · ₹{cart.total}
+                      </div>
+                      {cart.eta_minutes && (
+                        <div className="text-[11px] text-stone-500">
+                          {cart.eta_minutes} min
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-xs font-bold text-[#1C1917]">
+                        Order {latestOrder?.id} · {latestOrder?.status}
+                      </div>
+                      <div className="text-[11px] text-stone-500">
+                        {latestOrder?.restaurant_name} · ₹{latestOrder?.total}
+                      </div>
+                    </>
                   )}
                 </div>
                 <button
                   onClick={() => setMobileCartOpen(true)}
                   className="px-4 py-1.5 rounded-xl bg-[#C84B0A] text-white text-xs font-semibold"
                 >
-                  View cart
+                  {cart.items.length > 0 ? "View cart" : "Track order"}
                 </button>
               </div>
             )}
