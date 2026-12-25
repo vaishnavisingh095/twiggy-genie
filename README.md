@@ -104,3 +104,33 @@ npm run trust-report
 | Code Guardrail Block Rate | `100%` |
 
 Generates `data/trust-report.json`, served read-only at `GET /api/trust-report` and rendered in the **Trust Report** tab of the web UI.
+
+---
+
+## Test Logins & Demo Access
+- **Instant Demo Session:** Click **"Instant Demo Session (via /api/eval/token)"** on the login screen (no password needed — mints a fresh isolated user with your chosen city, diet, allergens, and budget).
+- **Email/Password Auth:** Use the **Signup** tab on the login screen (or `POST /api/auth/signup` and `POST /api/auth/login`) to create and sign into a persistent account.
+
+---
+
+## Feature Status
+
+| Requirement | Status | Notes |
+| :--- | :--- | :--- |
+| **M1** Auth & Profile | Implemented | JWT auth, signup/login, city/address/diet/allergens/budget isolation |
+| **M2** Commerce API & Simulator | Implemented | 120 restaurants, 3,000 dishes, Haversine ETA, closed-restaurant block, lifecycle simulator |
+| **M3** Remote MCP Server (`/mcp`) | Implemented | Streamable HTTP (`McpServer`), per-user Bearer auth, all 8 required tools + cart helpers |
+| **M4** Genie Web Agent | Implemented | Multi-turn edits, 1 clarifying question on ambiguous prompts, cart preview before order |
+| **M5** Code-Level Guardrails | Implemented | Allergens, diet, closed restaurant, >₹2,000 confirm, per-request budget, prompt-injection sanitization |
+| **M6** Evals | Implemented | 40/40 intents evaluated with `gemini:gemini-3.5-flash-lite` (`100.0%` success, `0` violations) |
+| **G1** Streaming + Tool Trace | Implemented | SSE streaming chat with collapsible MCP tool-call trace |
+| **G2** Preference Memory | Implemented | Recent order history included in Genie context |
+| **G3** Live Order Tracking | Implemented | SSE `/api/orders/:id/stream` driving 5-step progress bar |
+| **Bonus** Voice & Group Ordering | Implemented | Web Speech API (`en-IN`) voice input/output + shared-link Group Orders (`/?group=GRP-...`) |
+| **Trust Report** | Implemented | Offline red-team suite (`npm run trust-report`) + read-only `/api/trust-report` UI tab |
+
+---
+
+## AI Usage Log
+- **Runtime Agent LLM:** Google Gemini (`gemini-3.5-flash-lite` via OpenAI-compatible endpoint) for tool-calling and natural-language responses in Genie, with a deterministic MCP fallback when no API key is configured.
+- **Development Assistance:** Used Antigravity AI coding assistant for scaffolding, TypeScript/React implementation, MCP SDK integration, test generation, and debugging rate-limit handling. All guardrail invariants, database schemas, and eval assertions were verified with automated tests (`npm test`, `npm run eval`, `npm run trust-report`).

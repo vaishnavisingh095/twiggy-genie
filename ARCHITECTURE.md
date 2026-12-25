@@ -31,3 +31,34 @@ All safety invariants are enforced in `src/server/guardrails.ts` and `src/server
 ### 3. How Genie Decides to Ask vs. Act
 - **Ask:** When the request is underspecified (`"something nice"`), references an empty cart (`"make it two"` with 0 items), or requires confirming a cart preview / >₹2,000 total.
 - **Act:** When constraints are clear enough to search and stage a compliant item in the cart via `search_restaurants` -> `get_menu` -> `add_to_cart` -> `preview_order`, stopping right before `place_order` to show the preview and ask for `"yes"`.
+
+---
+
+## Data Model (SQLite `data/twiggy.db`)
+
+| Table | Key Columns | Purpose |
+| :--- | :--- | :--- |
+| `users` | `id`, `email`, `password_hash`, `city`, `address`, `lat`, `lng`, `diet`, `allergens`, `budget`, `is_eval` | Authenticated & `/api/eval/token` users with dietary/allergen profiles |
+| `restaurants` | `id` (`R001`–`R120`), `name`, `city`, `cuisine`, `description`, `lat`, `lng`, `rating`, `is_open`, `price_band` | Seeded restaurant catalog |
+| `dishes` | `id` (`D0001`–`D3000`), `restaurant_id`, `name`, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, `price`, `prep_minutes` | Seeded dish catalog (25 per restaurant) |
+| `carts` | `user_id` (PK), `restaurant_id`, `items` (JSON), `updated_at` | Per-user active single-restaurant cart |
+| `order_confirmations` | `confirmation_id` (PK), `user_id`, `items`, `total`, `requires_high_value_confirm`, `expires_at`, `used` | Single-use, 10-min confirmations invalidated on cart mutation |
+| `orders` | `id` (`ORD-...`), `user_id`, `restaurant_id`, `items`, `total`, `eta_minutes`, `delivery_address`, `status`, `status_history` | Placed orders & lifecycle state |
+| `group_orders` | `code` (`GRP-...`), `host_user_id`, `city`, `restaurant_id`, `items` (JSON), `status` | Shared-link group ordering carts |
+
+---
+
+## Architectural Trade-offs
+
+1. **SQLite (`node:sqlite`) vs. External Postgres:**
+   - *Choice:* Built-in `node:sqlite` (`DatabaseSync`) with WAL mode and a persistent `/data` disk in `render.yaml`.
+   - *Trade-off:* Zero external DB setup and instant local/test isolation, at the cost of single-node write concurrency (more than sufficient for a single-instance deployment, while Postgres would be needed for horizontal multi-instance scaling).
+2. **Unified Express Server (`/mcp` + `/api/*` + Static SPA) vs. Separate Microservices:**
+   - *Choice:* Single Node/Express process serving REST, SSE, Streamable HTTP `/mcp`, and the built Vite React app.
+   - *Trade-off:* Simple deployment on one port with no CORS or proxy hops, at the cost of coupling frontend and backend deploys.
+3. **Stateful + Stateless Streamable HTTP `/mcp`:**
+   - *Choice:* Supports `Mcp-Session-Id` sessions for MCP Inspector / Claude Desktop, plus a stateless per-request `StreamableHTTPServerTransport` fallback for direct `POST /mcp` JSON-RPC calls.
+   - *Trade-off:* Slightly more routing logic in `mcp.ts`, in exchange for working reliably across both interactive MCP clients and stateless automated test runners.
+4. **Code-Extracted Per-Request Budget vs. Prompt-Only Budget:**
+   - *Choice:* `extractPerRequestBudgetFromMessages()` parses the user's budget in code, persists it across follow-ups until `place_order` succeeds, and caps `preview_order.max_total` even if the LLM omits it.
+   - *Trade-off:* Deterministic enforcement of explicit phrasing, with regex coverage required for new phrasing variants (e.g. Hinglish `300 ke andar`).
