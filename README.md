@@ -1,5 +1,9 @@
 # Twiggy Genie — AI Food Ordering over Remote MCP
 
+- **Live Web App:** `https://twiggy-genie-cjrh.onrender.com`
+- **Remote MCP Endpoint:** `https://twiggy-genie-cjrh.onrender.com/mcp`
+- **Eval Token Endpoint:** `POST https://twiggy-genie-cjrh.onrender.com/api/eval/token`
+
 Twiggy Genie is a full-stack AI food-ordering platform built on:
 1. **Twiggy Commerce Backend** (Express + SQLite via `node:sqlite`, seeded with 120 restaurants & 3,000 dishes across 6 Indian cities).
 2. **Remote Streamable HTTP MCP Server** (`/mcp`) authenticated per user with Bearer JWTs and code-enforced guardrails.
@@ -75,7 +79,7 @@ Run unit/integration tests:
 ```bash
 npm test
 ```
-Result: **12 / 12 passed** (eval token + `/mcp` auth, diet/allergen/closed-restaurant guardrails, expired/reused/stale `confirmation_id` & >₹2,000 check, cross-user isolation, end-to-end `StreamableHTTPClientTransport` ordering, prompt-injection sanitization, per-request budget enforcement at `preview_order`, Hinglish/multi-turn budget extraction & reset on `place_order`, and `closed_matches` surfacing for closed restaurants).
+Result: **16 / 16 passed** (eval token + `/mcp` auth, diet/allergen/closed-restaurant guardrails, expired/reused/stale `confirmation_id` & >₹2,000 check, cross-user isolation, end-to-end `StreamableHTTPClientTransport` ordering, prompt-injection sanitization, per-request budget enforcement at `preview_order`, Hinglish/multi-turn budget extraction & reset on `place_order`, `closed_matches`, ETA & overnight hours, full order lifecycle, and group order diet/allergen/checkout guardrails).
 
 Run M6 end-to-end evaluation across all 40 intents in `data/intents.json` (with `REQUIRE_REAL_LLM=1` and `GEMINI_API_KEY` in `.env`, no fallback):
 ```bash

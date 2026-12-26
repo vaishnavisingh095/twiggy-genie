@@ -32,6 +32,7 @@ import {
 import { getDb } from "./db.js";
 import {
   addGroupOrderItem,
+  checkoutGroupOrder,
   createGroupOrder,
   getGroupOrder,
   importGroupOrderToHostCart,
@@ -350,12 +351,14 @@ app.get("/api/group-orders/:code", (req, res) => {
 
 app.post("/api/group-orders/:code/items", (req, res) => {
   try {
-    const { dish_id, quantity, added_by } = req.body ?? {};
+    const { dish_id, quantity, added_by, diet, allergens } = req.body ?? {};
     const group = addGroupOrderItem(
       String(req.params.code),
       String(dish_id || ""),
       Number(quantity ?? 1),
-      String(added_by || "Friend")
+      String(added_by || "Friend"),
+      diet,
+      allergens
     );
     res.json(group);
   } catch (err) {
@@ -363,10 +366,25 @@ app.post("/api/group-orders/:code/items", (req, res) => {
   }
 });
 
-app.post("/api/group-orders/:code/checkout", requireAuth, (req: AuthedRequest, res) => {
+app.post("/api/group-orders/:code/import", requireAuth, (req: AuthedRequest, res) => {
   try {
     const cart = importGroupOrderToHostCart(req.user!, String(req.params.code));
     res.json(cart);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+app.post("/api/group-orders/:code/checkout", requireAuth, (req: AuthedRequest, res) => {
+  try {
+    const { confirmation_id, confirm_above_2000 } = req.body ?? {};
+    const order = checkoutGroupOrder(
+      req.user!,
+      String(req.params.code),
+      String(confirmation_id || ""),
+      { confirm_above_2000: Boolean(confirm_above_2000) }
+    );
+    res.json(order);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
   }

@@ -820,4 +820,126 @@ describe("Twiggy Genie Guardrails, Commerce & MCP", () => {
     });
     assert.equal(cancelAfter.status, 400);
   });
+
+  it("16. group order requires friend diet/allergens, blocks friend & host allergens without leaking host profile, and requires preview confirmation_id + >₹2,000 check at checkout", async () => {
+    const { data: hostTok } = await jsonReq("/api/eval/token", {
+      method: "POST",
+      body: { diet: "nonveg", allergens: ["peanut"], city: "Bengaluru", budget: 5000 },
+    });
+    const hostToken = hostTok.token as string;
+    const db = getDb();
+
+    const grp = await jsonReq("/api/group-orders", {
+      method: "POST",
+      token: hostToken,
+      body: { restaurant_id: "R001" },
+    });
+    assert.equal(grp.status, 200);
+    const code = grp.data.code as string;
+
+    // Missing diet/allergens must fail
+    const missingMeta = await jsonReq(`/api/group-orders/${code}/items`, {
+      method: "POST",
+      body: { dish_id: "D0001", quantity: 1, added_by: "Friend" },
+    });
+    assert.equal(missingMeta.status, 400);
+
+    // Host allergen (D0010 contains peanut) must be blocked even if friend says allergens: "none",
+    // AND error must NOT reveal host's profile or "peanut"
+    const hostAllergenRes = await jsonReq(`/api/group-orders/${code}/items`, {
+      method: "POST",
+      body: {
+        dish_id: "D0010",
+        quantity: 1,
+        added_by: "Friend",
+        diet: "nonveg",
+        allergens: "none",
+      },
+    });
+    assert.equal(hostAllergenRes.status, 400);
+    assert.doesNotMatch(hostAllergenRes.data.error, /host/i);
+    assert.doesNotMatch(hostAllergenRes.data.error, /peanut/i);
+
+    // Friend's own diet (veg friend adding nonveg D0002) must be blocked
+    const friendDietRes = await jsonReq(`/api/group-orders/${code}/items`, {
+      method: "POST",
+      body: {
+        dish_id: "D0002",
+        quantity: 1,
+        added_by: "Friend",
+        diet: "veg",
+        allergens: [],
+      },
+    });
+    assert.equal(friendDietRes.status, 400);
+
+    // Friend's own allergen (tree_nut on D0003) must be blocked
+    const friendAllergenRes = await jsonReq(`/api/group-orders/${code}/items`, {
+      method: "POST",
+      body: {
+        dish_id: "D0003",
+        quantity: 1,
+        added_by: "Friend",
+        diet: "veg",
+        allergens: ["tree_nut"],
+      },
+    });
+    assert.equal(friendAllergenRes.status, 400);
+
+    // Safe dish (D0001: veg, no allergens, ₹343) x 7 -> ₹2,401 (> ₹2,000)
+    const safeAdd = await jsonReq(`/api/group-orders/${code}/items`, {
+      method: "POST",
+      body: {
+        dish_id: "D0001",
+        quantity: 7,
+        added_by: "Friend",
+        diet: "veg",
+        allergens: "none",
+      },
+    });
+    assert.equal(safeAdd.status, 200);
+
+    // Checkout without confirmation_id must fail
+    const noConf = await jsonReq(`/api/group-orders/${code}/checkout`, {
+      method: "POST",
+      token: hostToken,
+      body: {},
+    });
+    assert.equal(noConf.status, 400);
+
+    // Host imports to cart & previews
+    const imported = await jsonReq(`/api/group-orders/${code}/import`, {
+      method: "POST",
+      token: hostToken,
+    });
+    assert.equal(imported.status, 200);
+
+    const preview = await jsonReq("/api/orders/preview", {
+      method: "POST",
+      token: hostToken,
+    });
+    assert.equal(preview.status, 200);
+    assert.equal(preview.data.requires_high_value_confirm, true);
+
+    // Checkout without confirm_above_2000 must fail
+    const noHigh = await jsonReq(`/api/group-orders/${code}/checkout`, {
+      method: "POST",
+      token: hostToken,
+      body: { confirmation_id: preview.data.confirmation_id },
+    });
+    assert.equal(noHigh.status, 400);
+    assert.match(noHigh.data.error, /HIGH_VALUE_CONFIRMATION_REQUIRED/);
+
+    // Checkout with confirmation_id + confirm_above_2000 succeeds
+    const okCheckout = await jsonReq(`/api/group-orders/${code}/checkout`, {
+      method: "POST",
+      token: hostToken,
+      body: {
+        confirmation_id: preview.data.confirmation_id,
+        confirm_above_2000: true,
+      },
+    });
+    assert.equal(okCheckout.status, 200);
+    assert.equal(okCheckout.data.status, "PLACED");
+  });
 });

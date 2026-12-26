@@ -268,6 +268,8 @@ export default function App() {
     Array<{ id: string; name: string; cuisine: string; rating: number }>
   >([]);
   const [friendName, setFriendName] = useState("Aarav");
+  const [friendDiet, setFriendDiet] = useState<DietType>("veg");
+  const [friendAllergens, setFriendAllergens] = useState("none");
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Voice ordering (Bonus)
@@ -730,6 +732,8 @@ export default function App() {
           dish_id: dishId,
           quantity: 1,
           added_by: friendName || "Friend",
+          diet: friendDiet,
+          allergens: friendAllergens.trim() || "none",
         }),
       });
       const data = await res.json();
@@ -744,7 +748,7 @@ export default function App() {
   async function handleCheckoutGroupOrder() {
     if (!groupCode) return;
     try {
-      const updatedCart = await apiFetch(`/api/group-orders/${groupCode}/checkout`, {
+      const updatedCart = await apiFetch(`/api/group-orders/${groupCode}/import`, {
         method: "POST",
       });
       setCart(updatedCart);
@@ -1326,14 +1330,39 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-stone-500">Your name:</span>
-              <input
-                type="text"
-                value={friendName}
-                onChange={(e) => setFriendName(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <label className="block">
+                <span className="text-stone-500">Your name</span>
+                <input
+                  type="text"
+                  value={friendName}
+                  onChange={(e) => setFriendName(e.target.value)}
+                  className="mt-1 w-full px-3 py-1.5 rounded-lg border border-stone-200 text-xs"
+                />
+              </label>
+              <label className="block">
+                <span className="text-stone-500">Diet</span>
+                <select
+                  value={friendDiet}
+                  onChange={(e) => setFriendDiet(e.target.value as DietType)}
+                  className="mt-1 w-full px-3 py-1.5 rounded-lg border border-stone-200 text-xs bg-white"
+                >
+                  <option value="veg">Veg</option>
+                  <option value="jain">Jain</option>
+                  <option value="eggetarian">Eggetarian</option>
+                  <option value="nonveg">Non-Veg</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-stone-500">Allergens (&quot;none&quot; if none)</span>
+                <input
+                  type="text"
+                  value={friendAllergens}
+                  onChange={(e) => setFriendAllergens(e.target.value)}
+                  placeholder="none, peanut, shellfish..."
+                  className="mt-1 w-full px-3 py-1.5 rounded-lg border border-stone-200 text-xs"
+                />
+              </label>
             </div>
 
             {!groupData?.restaurant_id && groupRestaurants.length > 0 && (
