@@ -18,6 +18,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { getSafeDishPhoto } from "./dishPhotos.js";
 
 type DietType = "veg" | "jain" | "eggetarian" | "nonveg";
 
@@ -294,9 +295,32 @@ export default function App() {
   const [editAllergens, setEditAllergens] = useState("");
   const [editBudget, setEditBudget] = useState(500);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [speechStatus, setSpeechStatus] = useState<"idle" | "speaking" | "paused">("idle");
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
+  const voiceAbortedRef = useRef(false);
+
+  function stopSpeech() {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeechStatus("idle");
+  }
+
+  function pauseSpeech() {
+    if ("speechSynthesis" in window && window.speechSynthesis.speaking) {
+      window.speechSynthesis.pause();
+      setSpeechStatus("paused");
+    }
+  }
+
+  function resumeSpeech() {
+    if ("speechSynthesis" in window && window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+      setSpeechStatus("speaking");
+    }
+  }
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -478,6 +502,7 @@ export default function App() {
   async function sendMessage(textOverride?: string, speakOverride = false) {
     const text = (textOverride ?? input).trim();
     if (!text || streaming || !token) return;
+    stopSpeech();
 
     const userMsg: UiMessage = {
       id: `u-${Date.now()}`,
@@ -604,6 +629,12 @@ export default function App() {
         const utter = new SpeechSynthesisUtterance(
           finalAssistantText.replace(/[*_`]/g, "")
         );
+        utter.onstart = () => setSpeechStatus("speaking");
+        utter.onpause = () => setSpeechStatus("paused");
+        utter.onresume = () => setSpeechStatus("speaking");
+        utter.onend = () => setSpeechStatus("idle");
+        utter.onerror = () => setSpeechStatus("idle");
+        setSpeechStatus("speaking");
         window.speechSynthesis.speak(utter);
       }
     } catch (err) {
@@ -623,12 +654,20 @@ export default function App() {
   }
 
   function toggleVoiceInput() {
+    stopSpeech();
     if (listening && recognitionRef.current) {
-      recognitionRef.current.stop();
+      voiceAbortedRef.current = true;
+      try {
+        recognitionRef.current.abort();
+      } catch {
+        // ignore
+      }
       setListening(false);
+      recognitionRef.current = null;
       return;
     }
     setVoiceError(null);
+    voiceAbortedRef.current = false;
     const SpeechRec =
       (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any })
         .SpeechRecognition ||
@@ -649,6 +688,7 @@ export default function App() {
 
     let lastTranscript = "";
     rec.onresult = (event: any) => {
+      if (voiceAbortedRef.current) return;
       const results = Array.from(event.results as ArrayLike<any>);
       const transcript = results
         .map((r: any) => r[0]?.transcript || "")
@@ -660,17 +700,24 @@ export default function App() {
       }
       const lastResult = results[results.length - 1];
       if (lastResult?.isFinal && transcript) {
+        voiceAbortedRef.current = true;
         try {
-          rec.stop();
+          rec.abort();
         } catch {
           // ignore
         }
+        setInput("");
         setListening(false);
         recognitionRef.current = null;
         void sendMessage(transcript, true);
       }
     };
     rec.onerror = (event: any) => {
+      if (voiceAbortedRef.current && event?.error === "aborted") {
+        setListening(false);
+        recognitionRef.current = null;
+        return;
+      }
       const errCode = event?.error || "unknown";
       const errMsg = event?.message ? ` (${event.message})` : "";
       setVoiceError(`Voice error: ${errCode}${errMsg}`);
@@ -680,7 +727,7 @@ export default function App() {
     rec.onend = () => {
       setListening(false);
       recognitionRef.current = null;
-      if (lastTranscript && !input) {
+      if (!voiceAbortedRef.current && lastTranscript) {
         setInput(lastTranscript);
       }
     };
@@ -1569,9 +1616,21 @@ export default function App() {
                               key={dish.id}
                               className="rounded-2xl border border-stone-200 bg-white overflow-hidden flex flex-col"
                             >
-                              <div className="h-32 bg-[#F3F1ED] flex items-center justify-center text-xs text-stone-400 px-3 text-center">
-                                {dish.name}
-                              </div>
+                              {(() => {
+                                const photoSrc = getSafeDishPhoto(dish.name, dish.veg_type);
+                                return photoSrc ? (
+                                  <img
+                                    src={photoSrc}
+                                    alt={dish.name}
+                                    loading="lazy"
+                                    className="h-32 w-full object-cover bg-[#F3F1ED]"
+                                  />
+                                ) : (
+                                  <div className="h-32 bg-[#F3F1ED] flex items-center justify-center text-xs text-stone-400 px-3 text-center">
+                                    {dish.name}
+                                  </div>
+                                );
+                              })()}
                               <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2.5">
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-1.5">
@@ -1671,6 +1730,41 @@ export default function App() {
                 </button>
               ))}
             </div>
+
+            {speechStatus !== "idle" && (
+              <div className="px-3 py-2 rounded-xl bg-orange-50 border border-orange-200 text-[#1C1917] text-xs flex items-center justify-between gap-2">
+                <span className="font-medium flex items-center gap-1.5">
+                  <Volume2 className="w-3.5 h-3.5 text-[#C84B0A]" />
+                  {speechStatus === "paused" ? "Speech paused" : "Genie is speaking..."}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {speechStatus === "speaking" ? (
+                    <button
+                      type="button"
+                      onClick={pauseSpeech}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 font-medium"
+                    >
+                      Pause
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={resumeSpeech}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 font-medium"
+                    >
+                      Resume
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={stopSpeech}
+                    className="px-2.5 py-1 rounded-lg bg-[#C84B0A] text-white hover:bg-[#B03E07] font-medium"
+                  >
+                    Stop
+                  </button>
+                </div>
+              </div>
+            )}
 
             {voiceError && (
               <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between gap-2">
