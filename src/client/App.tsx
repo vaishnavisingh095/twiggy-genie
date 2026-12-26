@@ -293,8 +293,10 @@ export default function App() {
   const [editDiet, setEditDiet] = useState<DietType>("veg");
   const [editAllergens, setEditAllergens] = useState("");
   const [editBudget, setEditBudget] = useState(500);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -473,7 +475,7 @@ export default function App() {
     }
   }
 
-  async function sendMessage(textOverride?: string) {
+  async function sendMessage(textOverride?: string, speakOverride = false) {
     const text = (textOverride ?? input).trim();
     if (!text || streaming || !token) return;
 
@@ -597,7 +599,8 @@ export default function App() {
         }
       }
 
-      if (voiceReply && finalAssistantText && "speechSynthesis" in window) {
+      if ((speakOverride || voiceReply) && finalAssistantText && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(
           finalAssistantText.replace(/[*_`]/g, "")
         );
@@ -620,28 +623,76 @@ export default function App() {
   }
 
   function toggleVoiceInput() {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+    setVoiceError(null);
     const SpeechRec =
       (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any })
         .SpeechRecognition ||
       (window as unknown as { webkitSpeechRecognition?: any })
         .webkitSpeechRecognition;
     if (!SpeechRec) {
-      alert("Speech recognition is not supported in this browser.");
+      setVoiceError(
+        "Speech recognition is not supported in this browser. Try Chrome or Edge."
+      );
       return;
     }
     const rec = new SpeechRec();
+    recognitionRef.current = rec;
     rec.lang = "en-IN";
-    rec.interimResults = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
     setListening(true);
+
+    let lastTranscript = "";
     rec.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      setInput(transcript);
-      setListening(false);
-      void sendMessage(transcript);
+      const results = Array.from(event.results as ArrayLike<any>);
+      const transcript = results
+        .map((r: any) => r[0]?.transcript || "")
+        .join("")
+        .trim();
+      if (transcript) {
+        lastTranscript = transcript;
+        setInput(transcript);
+      }
+      const lastResult = results[results.length - 1];
+      if (lastResult?.isFinal && transcript) {
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
+        setListening(false);
+        recognitionRef.current = null;
+        void sendMessage(transcript, true);
+      }
     };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    rec.start();
+    rec.onerror = (event: any) => {
+      const errCode = event?.error || "unknown";
+      const errMsg = event?.message ? ` (${event.message})` : "";
+      setVoiceError(`Voice error: ${errCode}${errMsg}`);
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    rec.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+      if (lastTranscript && !input) {
+        setInput(lastTranscript);
+      }
+    };
+    try {
+      rec.start();
+    } catch (err) {
+      setVoiceError(
+        `Voice error: ${err instanceof Error ? err.message : "Failed to start microphone"}`
+      );
+      setListening(false);
+      recognitionRef.current = null;
+    }
   }
 
   async function quickAddDish(dishId: string) {
@@ -1620,6 +1671,19 @@ export default function App() {
                 </button>
               ))}
             </div>
+
+            {voiceError && (
+              <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between gap-2">
+                <span>{voiceError}</span>
+                <button
+                  type="button"
+                  onClick={() => setVoiceError(null)}
+                  className="p-0.5 rounded hover:bg-red-100"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             <form
               onSubmit={(e) => {
