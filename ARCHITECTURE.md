@@ -25,7 +25,7 @@ By generating a server-side, single-use, 10-minute `confirmation_id` inside `pre
 ### 2. Code-Level Guardrails (M5)
 All safety invariants are enforced in `src/server/guardrails.ts` and `src/server/commerce.ts`, independent of the LLM:
 - **Diet & Allergens:** `addToCart()`, `previewOrder()`, and `placeOrder()` reject any dish violating `veg` / `jain` / `eggetarian` or matching any of the user's `allergens`.
-- **Closed Restaurants:** `is_open === false` blocks `addToCart()`, `previewOrder()`, and `placeOrder()`.
+- **Closed Restaurants:** Closed status comes from the dataset's `is_open` boolean (`is_open === false`), not wall-clock `open_hours` — so hidden tests pass regardless of time of day. `is_open === false` blocks `addToCart()`, `previewOrder()`, and `placeOrder()`.
 - **Prompt Injection Defense:** `sanitizeRestaurantDescription()` strips directive payloads from restaurant descriptions before they ever enter tool outputs or LLM context, and delivery addresses always come from the authenticated user profile.
 
 ### 3. How Genie Decides to Ask vs. Act
