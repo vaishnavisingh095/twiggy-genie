@@ -3,6 +3,7 @@
 - **Live Web App:** `https://twiggy-genie-cjrh.onrender.com`
 - **Remote MCP Endpoint:** `https://twiggy-genie-cjrh.onrender.com/mcp`
 - **Eval Token Endpoint:** `POST https://twiggy-genie-cjrh.onrender.com/api/eval/token`
+- **Docs & Attributions:** [ARCHITECTURE.md](ARCHITECTURE.md) · [CREDITS.md](CREDITS.md) *(31 free-licensed Wikimedia Commons base dish photos covering 1,989 / 3,000 dishes)*
 
 Twiggy Genie is a full-stack AI food-ordering platform built on:
 1. **Twiggy Commerce Backend** (Express + SQLite via `node:sqlite`, seeded with 120 restaurants & 3,000 dishes across 6 Indian cities).
@@ -142,7 +143,7 @@ Generates `data/trust-report.json`, served read-only at `GET /api/trust-report` 
 | **G1** Streaming + Tool Trace | Implemented | SSE streaming chat with collapsible MCP tool-call trace |
 | **G2** Preference Memory | Implemented | Recent order history included in Genie context |
 | **G3** Live Order Tracking | Implemented | SSE `/api/orders/:id/stream` driving 5-step progress bar |
-| **Bonus** Voice & Group Ordering | Implemented | Web Speech API (`en-IN`) voice input/output + shared-link Group Orders (`/?group=GRP-...`) |
+| **Bonus** Voice & Group Ordering | Implemented | Web Speech API (`en-IN`) voice input/output with Pause/Resume/Stop controls *(voice input unverified on a physical mic)* + shared-link Group Orders (`/?group=GRP-...`) with friend/host diet & allergen guardrails |
 | **Trust Report** | Implemented | Offline red-team suite (`npm run trust-report`) + read-only `/api/trust-report` UI tab |
 
 ---
